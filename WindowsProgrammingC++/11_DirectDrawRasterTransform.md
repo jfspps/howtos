@@ -36,22 +36,31 @@ Taking the equation to a straight line $$y = mx + c$$ (where _x_ and _y_ are int
 
 1. determining the gradient $$m = \frac{y_{f} - y_{0}}{x_{f} - x_{0}}$$
 2. plot the initial point at $$(x_{0}, y_{0})$$
-3. determine the next value of (x, y) from the gradient $$m = \frac{y - y_{0}}{x - x_{0}}$$
+3. advance x by 1 unit and then determine y from the gradient $$m = \frac{y - y_{0}}{x - x_{0}}$$
 4. repeat until all values of (x, y) until done at $$(x_{f}, y_{f})$$
 
-The problem with this approach is that the rasterised line will likely contain gaps, particularly if the line is steep. To get around this, one could simply calculate values of y for smaller changes to x. This however still won't work for very steep gradients.
+The problem with this approach is that the rasterised line will likely contain gaps, particularly if the line is steep. Calculating values of y for smaller changes to x won't always work, particularly for very steep gradients.
 
-The gradient of the line will ultimately determine the approach taken. If the gradient is greater than one then evidently all rows (y) must have one pixel drawn; similarly, if the gradient is less than one then all columns (x) must be assigned a pixel. 
+The gradient of the line will ultimately determine the approach taken to prevent gaps appearing. If the gradient is greater than one then evidently all rows (y) must have one pixel drawn; similarly, if the gradient is less than one then all columns (x) must be assigned a pixel. 
 
-The process of pixel selection can be handled by _Bresenham's algorithm_. This attempts to select a point (on the rasterised line) that lies closest to the true line. All rasterised points discussed here will be integer based.
+To get around this problem, the process of pixel selection can be handled by _Bresenham's algorithm_. This attempts to select a point (on the rasterised line) that lies closest to the true line. All rasterised points discussed here will be integer based.
 
-A _decision term_ `decision` is applied and constantly updated based on the previously plotted point.
+A _decision term_ (also referred to as the _error term_) `decision` is devised to constantly track the closeness of the rasterised line to the true line. It is constantly updated based on the previously plotted point.
+
+Following the method below, a shallow gradient will have `decision = 2*dy - dx` (where `dx` and `dy` being the respective differences of the endpoints), which is likely to be negative. For each computation, `decision` is always increased by `2*dy`. Then the following evaluation is carried out:
+
++ If `decision` becomes greater than or equal to zero then decrease by `2*dy` (so overall no change to `decision`) and move video buffer position to the next viewport row of pixels
++ If `decision` is still negative, continue drawing on the existing row of pixels
+
+Notice, for such shallow gradients that the algorithm only moves to the next row of viewport pixels when necessary. It renders pixels for every column of the viewport i.e. no missing gaps along the x-axis.
+
+A steep gradient will have `decision = 2*dx - dy` and follows an analogous procedure.
 
 ```cpp
 /*
-*Draws a line between two endpoints at (x0, y0) and (x1, y1), 8-bit mode only
+*Draws a line between two endpoints at (x0, y0) and (xf, yf), 8-bit mode only
 */
-int drawLine8bit(int x0, int y0, int x1, int y1, 
+int drawLine8bit(int x0, int y0, int xf, int yf, 
 				 UCHAR colour, UCHAR *videoBuffer, int lpitch){
 
 	int dx,   // difference in x's
@@ -67,8 +76,8 @@ int drawLine8bit(int x0, int y0, int x1, int y1,
 	videoBuffer = videoBuffer + x0 + y0*lpitch;
 
 	// compute horizontal and vertical deltas
-	dx = x1 - x0;
-	dy = y1 - y0;
+	dx = xf - x0;
+	dy = yf - y0;
 
 	// test which direction the line is going in 
 	// and then expect x to change by one unit
@@ -686,7 +695,7 @@ POLYGON2DI triangle;
 
 triangle.state = 1; // e.g. enabled/viewable
 triangle.numVerts = 3;
-triangle.x0 = 100;
+triangle.x0 = 100; // central position
 triangle.y0 = 100;
 triangle.xv = 0; // initial velocity
 triangle.yv = 0;
@@ -1835,7 +1844,7 @@ Entities always start from object space and are then mapped to image space. One 
 
 In the present algorithm, we clip in image space. This may introduce more edges.
 
-If we were to apply a triangulation algorithm then the introduction of more edges would result in more triangulation to perform. However, in this case we are rasterising on a scan line basis.
+If we were to apply a triangulation algorithm then the introduction of more edges would result in more triangulation to perform. However, in this case we are rasterising a polygon on a scan line basis, not via triangulation.
 
 Clipping a convex polygon with a convex clipping rectangle will always yield another convex polygon.
 
@@ -1854,77 +1863,77 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 		count1, count2,         // increment count for edges 1 & 2
 		xunit1, xunit2;         // unit to advance x offset for edges 1 & 2
 
-	// initialize count of number of edges drawn:
+	// initialize count of number of edges involved
 	int edgecount = polygon->numVerts - 1;
 
-	// determine which vertex is at top of polygon:
+	// A. determine which vertex is at top of polygon-----------------------
 
-	int firstvert = 0;         // start by assuming vertex 0 is at top
+	int firstVertIndex = 0;         // start by assuming vertex 0 is at top
 
 	int min_y = polygon->vList[0].y; // find y coordinate of vertex 0
 
 	for (int index = 1; index < polygon->numVerts; index++){  
-		// Search thru vertices
- 		if ((polygon->vList[index].y) < min_y) {  
+		if ((polygon->vList[index].y) < min_y) {  
 			// is another vertex higher?
-			firstvert = index;                   
+			firstVertIndex = index;                   
 			min_y = polygon->vList[index].y;
 		}
 	}
 
-	// finding starting and ending vertices of first two edges:
-	
+	// B. finding starting and ending vertices of first two edges-----------
+
 	// get starting vertex of edge 1
-	int startvert1 = firstvert;
+	int startvert1Index = firstVertIndex;
 
 	// get starting vertex of edge 2
-	int startvert2 = firstvert;
+	int startvert2Index = firstVertIndex;
 
-	int xstart1 = polygon->vList[startvert1].x + polygon->x0;
-	int ystart1 = polygon->vList[startvert1].y + polygon->y0;
-	int xstart2 = polygon->vList[startvert2].x + polygon->x0;
-	int ystart2 = polygon->vList[startvert2].y + polygon->y0;
+	int xstart1 = polygon->vList[startvert1Index].x + polygon->x0;
+	int ystart1 = polygon->vList[startvert1Index].y + polygon->y0;
+	int xstart2 = polygon->vList[startvert2Index].x + polygon->x0;
+	int ystart2 = polygon->vList[startvert2Index].y + polygon->y0;
 
 	// get ending vertex of edge 1
-	int endvert1 = startvert1 - 1;
+	int endvert1Index = startvert1Index - 1;
 
-	if (endvert1 < 0)
-	   endvert1 = polygon->numVerts-1; // check for wrap
+	if (endvert1Index < 0)
+		endvert1Index = polygon->numVerts - 1;
 
 	// get x & y coordinates of ending vertices
-	int xend1 = polygon->vList[endvert1].x + polygon->x0;      
-	int yend1 = polygon->vList[endvert1].y + polygon->y0; 
+	int xend1 = polygon->vList[endvert1Index].x + polygon->x0;      
+	int yend1 = polygon->vList[endvert1Index].y + polygon->y0; 
 
 	// get ending vertex of edge 2
-	int endvert2=startvert2+1;           
+	int endvert2Index = startvert2Index + 1;           
 
-	if (endvert2 == (polygon->numVerts)) 
-		endvert2 = 0;  // Check for wrap
+	if (endvert2Index == (polygon->numVerts)) 
+		endvert2Index = 0;
 
 	// get x & y coordinates of ending vertices
-	int xend2 = polygon->vList[endvert2].x + polygon->x0;      
-	int yend2 = polygon->vList[endvert2].y + polygon->y0;
+	int xend2 = polygon->vList[endvert2Index].x + polygon->x0;      
+	int yend2 = polygon->vList[endvert2Index].y + polygon->y0;
 
-	// draw the polygon:
+	// C. draw the polygon-------------------------------------
+
 	while (edgecount > 0){    
 		// continue drawing until all edges drawn
 		offset1 = mempitch * ystart1 + xstart1;
 		offset2 = mempitch * ystart2 + xstart2;
-		  
+
 		// initialize error terms
 		// for edges 1 & 2
 		errorterm1 = 0;        
 		errorterm2 = 0;           
 
 		// get absolute value of
-   		if ((ydiff1 = yend1 - ystart1) < 0) 
+		if ((ydiff1 = yend1 - ystart1) < 0) 
 			ydiff1 =- ydiff1;
 
 		// x & y lengths of edges
 		if ((ydiff2 = yend2 - ystart2) < 0) 
 			ydiff2 =- ydiff2;
 
-  		if ((xdiff1 = xend1 - xstart1) < 0){               
+		if ((xdiff1 = xend1 - xstart1) < 0){               
 			// get value of length
 			// calculate X increment
 			xunit1 =- 1;                    
@@ -1933,10 +1942,10 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 			xunit1 = 1;
 		}
 
-   		if ((xdiff2 = xend2 - xstart2) < 0){
+		if ((xdiff2 = xend2 - xstart2) < 0){
 			// Get value of length
 			// calculate X increment
-  			xunit2 =- 1;                   
+			xunit2 =- 1;                   
 			xdiff2 =- xdiff2;
 		} else {
 			xunit2 = 1;
@@ -1954,8 +1963,8 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 
 				while (count1 && count2){  
 					// continue drawing until one edge is done
-    				// calculate edge 1:
-  					while ((errorterm1 < xdiff1) && (count1 > 0)){ 
+					// calculate edge 1:
+					while ((errorterm1 < xdiff1) && (count1 > 0)){ 
 						// finished w/edge 1?
 
 						if (count1--){     
@@ -1964,16 +1973,16 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 							xstart1 += xunit1;
 						}
 
-  						errorterm1 += ydiff1; // increment error term
+						errorterm1 += ydiff1; // increment error term
 
- 						if (errorterm1 < xdiff1) {  
+						if (errorterm1 < xdiff1) {  
 							// if not more than XDIFF
 
 							// ...plot a pixel
 							vbuffer[offset1] = (UCHAR)polygon->colour; 
 						}
 					}
-						
+
 					// if time to increment X, restore error term
 					errorterm1 -= xdiff1; 
 
@@ -1988,21 +1997,21 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 							offset2 += xunit2;  
 							xstart2 += xunit2;
 						}
-						
+
 						// increment error term
 						errorterm2 += ydiff2;
-						
+
 						if (errorterm2 < xdiff2){  
 							// if not more than XDIFF
 
 							// ...plot a pixel
 							vbuffer[offset2] = (UCHAR)polygon->colour;  
 						}
-  					}
-					
+					}
+
 					// if time to increment X, restore error term
 					errorterm2 -= xdiff2;
-					
+
 					// draw line from edge 1 to edge 2:
 
 					// determine length of horizontal line
@@ -2017,15 +2026,15 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 						// else set START to edge 1
 						start = offset1;
 					}
-					
+
 					for (int index = start; index < start + length + 1; index++){  
 						// From edge to edge..draw the line
-    					vbuffer[index]=(UCHAR)polygon->colour;         
+						vbuffer[index] = (UCHAR)polygon->colour;         
 					}
 
 					// advance edge 1 offset to next line
 					offset1 += mempitch;           
-  					ystart1++;
+					ystart1++;
 
 					// advance edge 2 offset to next line
 					offset2 += mempitch;           
@@ -2035,38 +2044,38 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 				// increment edge 1 on X and edge 2 on Y:
 				count1 = xdiff1;    // edge 1
 				count2 = ydiff2;    // edge 2
-				
+
 				while (count1 && count2){  
 					// continue drawing until one edge is done
-   				
+
 					// calculate edge 1:
 					while ((errorterm1 < xdiff1) && (count1 > 0)){ 
 						// finished w/edge 1?
 
-				   		if (count1--){
+						if (count1--){
 							// count down on edge 1
 							// increment pixel offset
 							offset1 += xunit1;  
 							xstart1 += xunit1;
 						}
-						
+
 						// increment error term
 						errorterm1 += ydiff1;
-						
+
 						if (errorterm1 < xdiff1){ 
 							// If not more than XDIFF
 							// ...plot a pixel
 							vbuffer[offset1] = (UCHAR)polygon->colour; 
 						}
 					}
-					
+
 					// If time to increment X, restore error term
 					errorterm1 -= xdiff1;
-					
+
 					// calculate edge 2:
 					// increment error term
 					errorterm2 += xdiff2;
-					
+
 					if (errorterm2 >= ydiff2){ 
 						// if time to increment Y...
 
@@ -2076,14 +2085,14 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 						// ...and advance offset to next pixel
 						offset2 += xunit2;           
 						xstart2 += xunit2;
-     				}
-					
+					}
+
 					count2--;
-					
+
 					// draw line from edge 1 to edge 2:
 					// determine length of horizontal line
 					length = offset2 - offset1;
-					
+
 					if (length < 0){ 
 						// ...make it positive
 						// and set START to edge 2
@@ -2093,13 +2102,13 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 						// else set START to edge 1
 						start = offset1; 
 					}
-					
+
 					// from edge to edge
 					for (int index = start; index < start + length + 1; index++){
 						// ...draw the line
 						vbuffer[index] = (UCHAR)polygon->colour;
 					}
-					
+
 					// advance edge 1 offset to next line
 					offset1 += mempitch;           
 					ystart1++;
@@ -2130,31 +2139,31 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 						offset1 += xunit1;            
 						xstart1 += xunit1;
 					}
-					
+
 					count1--;
-					
+
 					// Calculate edge 2:
-					
+
 					while ((errorterm2 < xdiff2) && (count2 > 0)){ 
 						// finished w/edge 1?
-						
+
 						if (count2--){ 
 							// count down on edge 2
 							// increment pixel offset
-							offset2+=xunit2;  
-							xstart2+=xunit2;
+							offset2 += xunit2;  
+							xstart2 += xunit2;
 						}
-						
+
 						// increment error term
 						errorterm2 += ydiff2;
-						
+
 						if (errorterm2 < xdiff2){  
 							// if not more than XDIFF
 							// ...plot a pixel
 							vbuffer[offset2] = (UCHAR)polygon->colour; 
 						}
 					}
-					
+
 					// if time to increment X, restore error term
 					errorterm2 -= xdiff2;  
 
@@ -2162,7 +2171,7 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 
 					// determine length of horizontal line
 					length = offset2 - offset1;
-					
+
 					if (length < 0){
 						// ...make it positive
 						// and set START to edge 2
@@ -2172,13 +2181,13 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 						// else set START to edge 1
 						start = offset1;  
 					}
-					
+
 					// from edge to edge...
 					for (int index = start; index < start + length + 1; index++){
 						// ...draw the line
 						vbuffer[index] = (UCHAR)polygon->colour;      
 					}
-					
+
 					// advance edge 1 offset to next line
 					offset1 += mempitch;         
 					ystart1++;
@@ -2189,16 +2198,16 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 				}
 			} else {
 				// increment edge 1 on Y and edge 2 on Y:
-  				count1 = ydiff1;  // edge 1
+				count1 = ydiff1;  // edge 1
 				count2 = ydiff2;  // edge 2
-				
+
 				while(count1 && count2){
 					// continue drawing until one edge is done
-      				// calculate edge 1:
+					// calculate edge 1:
 
 					// increment error term
 					errorterm1 += xdiff1;
-					
+
 					if (errorterm1 >= ydiff1){                           
 						// if time to increment Y
 
@@ -2208,14 +2217,14 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 						offset1 += xunit1;            
 						xstart1 += xunit1;
 					}
-					
+
 					count1--;
-					
+
 					// calculate edge 2:
 
 					// increment error term
 					errorterm2 += xdiff2;
-					
+
 					// if time to increment Y
 					if (errorterm2 >= ydiff2){
 						// ...restore error term
@@ -2224,30 +2233,30 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 						offset2 += xunit2;            
 						xstart2 += xunit2;
 					}
-					
+
 					--count2;
-					
+
 					// draw line from edge 1 to edge 2:
-					
+
 					// determine length of horizontal line
 					length = offset2 - offset1;
-					
+
 					if (length < 0){
 						// ...make it positive
 						// and set START to edge 2
 						length =- length;        
-						start=offset2;         
+						start = offset2;         
 					} else {
 						// else set START to edge 1
-						start=offset1;   
+						start = offset1;   
 					}
-					
+
 					// from edge to edge
 					for (int index = start; index < start + length + 1; index++){
 						// ...draw the line
 						vbuffer[index] = (UCHAR)polygon->colour;   
 					}
-					
+
 					// advance edge 1 offset to next line
 					offset1 += mempitch;            
 					ystart1++;
@@ -2263,40 +2272,40 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 		if (!count1){                      
 			// if edge 1 is complete...
 
-			// decrement the edge count
+			// decrement the edge count (leave while loop if 0)
 			--edgecount;           
 
 			// make ending vertex into start vertex
 			// and get new ending vertex
-			startvert1 = endvert1;   
-			--endvert1;
-			
-			if (endvert1 < 0)
-				endvert1 = polygon->numVerts-1; // check for wrap
+			startvert1Index = endvert1Index;   
+			--endvert1Index;
+
+			if (endvert1Index < 0)
+				endvert1Index = polygon->numVerts - 1;
 
 			// get x & y of new end vertex
-			xend1 = polygon->vList[endvert1].x + polygon->x0;  
-			yend1 = polygon->vList[endvert1].y + polygon->y0;
+			xend1 = polygon->vList[endvert1Index].x + polygon->x0;  
+			yend1 = polygon->vList[endvert1Index].y + polygon->y0;
 		}
-		
+
 		if (!count2){                     
 			// if edge 2 is complete...
-			
-			// decrement the edge count
-			--edgecount;     
-			
+
+			// decrement the edge count (leave while loop if 0)
+			--edgecount;
+
 			// make ending vertex into start vertex
-			startvert2 = endvert2;  
+			startvert2Index = endvert2Index;  
 
 			// and get new ending vertex
-			endvert2++;
-			
-			if (endvert2 == (polygon->numVerts)) 
-				endvert2=0; // check for wrap
+			endvert2Index++;
+
+			if (endvert2Index == (polygon->numVerts)) 
+				endvert2Index = 0;
 
 			// get x & y of new end vertex
-			xend2 = polygon->vList[endvert2].x + polygon->x0;  
-			yend2 = polygon->vList[endvert2].y + polygon->y0;
+			xend2 = polygon->vList[endvert2Index].x + polygon->x0;  
+			yend2 = polygon->vList[endvert2Index].y + polygon->y0;
 		}
 	}
 }
