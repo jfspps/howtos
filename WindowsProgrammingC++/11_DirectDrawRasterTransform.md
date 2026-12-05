@@ -1846,6 +1846,8 @@ In the present algorithm, we clip in image space. This may introduce more edges.
 
 If we were to apply a triangulation algorithm then the introduction of more edges would result in more triangulation to perform. However, in this case we are rasterising a polygon on a scan line basis, not via triangulation.
 
+![](./MSVC2005/scan_line_raster.png)
+
 Clipping a convex polygon with a convex clipping rectangle will always yield another convex polygon.
 
 ```cpp
@@ -2310,3 +2312,53 @@ void scanLineFilledPolygon2DI(POLYGON2DI_PTR polygon, UCHAR *vbuffer, int mempit
 	}
 }
 ```
+
+## Collision Detection
+
+There are two methods shown here that can process collision detection between polygons: _bounding circle_ (or _bounding sphere_ in 3D), and _bounding box_.
+
+### Bounding circle (sphere)
+
+This involves setting out a circle about the centre of the polygon (x0, y0), with a radius that fully or partly encompasses then entire polygon. The bounding circle dimensions can be determined outside of the main game loop.
+
+With the bounding circle or sphere readied, the distance between two points (to determine the distance between the centre and some vertex of the polygon) can be determined using Pythagoras' theorem. However, this calculation uses square roots in 2D (and cubic roots in 3D) and is therefore slow.
+
+One way of getting around this is to apply an approximation, based on the Taylor and Maclaurin series. 
+
+```cpp
+#define MIN(a, b) ((a < b) ? a : b)
+#define MAX(a, b) ((a > b) ? a : b)
+
+#define SWAP(a, b, t) {t=a; a=b; b=t;}
+
+// approximate the distance for delta e.g. ((x1 - x2), (y1 - y2))
+int fastDistance2D(int deltax, int deltay){
+	// only interested in scalar quantities here
+	deltax = abs(deltax);
+	deltay = abs(deltay);
+
+	int min = MIN(deltax, deltay);
+
+	return(deltax + deltay - (min >> 1) - (min >> 2) + (min >> 4));
+}
+
+// approximate the distance for deltas
+int fastDistance3D(float fx, float fy, float fz){
+	int temp;
+	int x, y, z;
+
+	x = fabs(fx) * 1024;
+	y = fabs(fy) * 1024;
+	z = fabs(fz) * 1024;
+
+	if (y < x) SWAP(x, y, temp);
+	if (z < y) SWAP(y, z, temp);
+	if (y < x) SWAP(x, y, temp);
+
+	int dist = (z + 11*(y >> 5) + (x >> 2));
+
+	return (float)(dist >> 10);
+}
+```
+
+In the context of collision detection, we are only interested in identifying a zero (or by approximation, zero) distance between two points. The actual distance is of no interest for this part. It's therefore feasible to optimise the calculation (of the distance) by comparing the square of the difference, as opposed to the square root.
