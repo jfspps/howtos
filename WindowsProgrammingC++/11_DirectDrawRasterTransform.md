@@ -2319,7 +2319,7 @@ There are two methods shown here that can process collision detection between po
 
 ### Bounding circle (sphere)
 
-This involves setting out a circle about the centre of the polygon (x0, y0), with a radius that fully or partly encompasses then entire polygon. The bounding circle dimensions can be determined outside of the main game loop.
+This involves setting out a circle about the centre of the polygon (x0, y0), with a radius that fully or partly encompasses then entire polygon. The bounding circle radius can be determined outside of the main game loop.
 
 With the bounding circle or sphere readied, the distance between two points (to determine the distance between the centre and some vertex of the polygon) can be determined using Pythagoras' theorem. However, this calculation uses square roots in 2D (and cubic roots in 3D) and is therefore slow.
 
@@ -2362,3 +2362,43 @@ int fastDistance3D(float fx, float fy, float fz){
 ```
 
 In the context of collision detection, we are only interested in identifying a zero (or by approximation, zero) distance between two points. The actual distance is of no interest for this part. It's therefore feasible to optimise the calculation (of the distance) by comparing the square of the difference, as opposed to the square root.
+
+Given a point on a different, incoming polygon, one can determine the distance (with the above approximation) in realtime, between the point and the centre of the circle and determine if the distance to the radius. If the distance is less than or equal to the radius, then there is a collision. 
+
+### Bounding box
+
+A bounding circle would only be suitable for polygons which resemble circles. In other cases, a bounding box (as a square or rectangle) may be more appropriate.
+
+The dimensions of a bounding box involve four edges (or four corners), unlike a bounding circle which involves a radius. The box is established by picking coordinates with the origin at the top-left (so e.g. top left vertex would be (x_min, y_min), a top right vertex would be (x_max, y_min)) such that all polygon vertices lie within the box.
+
+```cpp
+int getBoundingBoxPoly2DI(POLYGON2DI_PTR poly, float &xMin, float &xMax, float &yMin, float &yMax){
+	if (poly->numVerts == 0){
+		return(0);
+	}
+
+	// assume here that the poly vertices are relative to (0, 0)
+	xMax = yMax = xMin = yMin = 0;
+
+	// iterate through each vertex of the polygon to determine the bounding box
+	for (int index = 0; index < poly->numVerts; index++){
+		if (poly->vList[index].x > xMax){
+			xMax = poly->vList[index].x;
+		}
+
+		if (poly->vList[index].x < xMin){
+			xMin = poly->vList[index].x;
+		}
+
+		if (poly->vList[index].y > yMax){
+			yMax = poly->vList[index].y;
+		}
+
+		if (poly->vList[index].y < xMin){
+			xMin = poly->vList[index].y;
+		}		
+	}
+}
+```
+
+To determine if two polygons have collided at runtime, one can determine if a corner of the bounding box of one polygon resides inside in the bounding box of the other polygon.
