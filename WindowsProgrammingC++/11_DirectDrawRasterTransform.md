@@ -2401,4 +2401,69 @@ int getBoundingBoxPoly2DI(POLYGON2DI_PTR poly, float &xMin, float &xMax, float &
 }
 ```
 
-To determine if two polygons have collided at runtime, one can determine if a corner of the bounding box of one polygon resides inside in the bounding box of the other polygon.
+To determine if two polygons have collided at runtime, one can determine if a corner of the bounding box A of one polygon resides inside in the bounding box B of the other polygon (one may need to swap boxes A and B).
+
+```cpp
+// for a bounding box defined by top-left (x1, y1) and bottom right (x2, y2)
+// test for a corner of a different box (xC, yC)
+int pointIsContained(int xC, int yC, int x1, int y1, int x2, int y2){
+	if (xC >= x1 && xC <= x2){
+		if (yC >= y1 && yC <= y2){
+			// point (xC, yC) is contained
+			return(1);
+		}
+	}
+
+	return(0);
+}
+```
+
+## Timing and synchronisation with Windows
+
+Locking the framerate can be achieved by forcing the next frame to render according the Windows clock. The time elapsed since Windows started (measured in milliseconds) can be determined with the Win32 function `GetTickCount()`. The main loop then waits until the required time has elapsed:
+
+```cpp
+// retains the time in milliseconds since Windows
+// was started (the current clock tick count)
+DWORD timePostWindowsStartedMs = 0;
+
+// starting an iteration...
+
+int gameMain(void *params = NULL, int numParams = 0){
+	// in the main loop
+	// initialise the current time elapsed
+	GetClock();
+
+	// do stuff
+
+	// done, determine when the next frame can start
+
+	// sync frame rate to 30 fps (wait 33 milliseconds)
+	WaitClock(33);
+}
+
+// ...start the next iteration
+```
+
+The helper functions required are set out below:
+
+```cpp
+// get the time in milliseconds since Windows was started
+DWORD GetClock(void){
+	return(GetTickCount());
+}
+
+// save the current tick count
+DWORD StartClock(void){
+	return(timePostWindowsStartedMs = GetClock());
+}
+
+// returns the current tick count after the specified count has elapsed
+DWORD WaitClock(DWORD count){
+	while((GetClock() - timePostWindowsStartedMs) < count);
+
+	return(GetClock());
+}
+```
+
+This is more consistent method than simply using `Sleep(33)`, which ignores the actual time elapsed when an iteration started.
