@@ -22,7 +22,6 @@ This article outlines the topics of rasterisation and 2D transformations:
 + Triangulating quadrilaterals
 + Polygon collision detection
 + Timing and synchronisation
-+ Scrolling and panning
 
 ## Drawing lines with Bresenham's Algorithm
 
