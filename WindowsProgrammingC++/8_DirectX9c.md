@@ -360,6 +360,16 @@ representative header files for:
 + d3d8.lib (for Direct3D 8)
 + d3d9.lib (for Direct3D 9)
 
+After installing DirectX 9 (to e.g. `C:\Program Files (x86)\Microsoft DirectX 9.0 SDK (February 2005)\Lib\x86`), update the MVS project library and include directories as follows.
+
+For _additional include directories_:
+
+![](./MSVC2005/additional_include_dirs.PNG)
+
+For _additional library directories_:
+
+![](./MSVC2005/additional_lib_dirs.PNG)
+
 As mentioned, DirectX 9.0c Direct3D assumes immediate mode; retained mode is no longer available.
 
 The above libraries are wrappers that make calls to DirectX COM objects as DLLs. It should be apparent now that
