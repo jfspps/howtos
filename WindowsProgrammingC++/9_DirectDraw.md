@@ -8,6 +8,8 @@ parent: Windows Programming in C++
 
 This article introduces the concepts behind DirectDraw (for DirectX 7) with the DirectX v9.0c SDK.
 
+For more DirectDraw information, refer to the [online documentation](https://learn.microsoft.com/en-us/windows/win32/directdraw/directdraw).
+
 ## DirectDraw interfaces
 
 There are four DirectDraw interfaces, all derived from `IUnknown`. The following interface identifiers omits any specific version number.

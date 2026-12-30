@@ -351,7 +351,7 @@ To compile a DirectX application, one normally needs to import the following lib
 (usually found in e.g. `C:\Program Files (x86)\Microsoft DirectX 9.0 SDK (February 2005)\Lib\x86`) and 
 representative header files for:
 
-+ ddraw.lib
++ ddraw.lib (for DirectDraw)
 + dsound.lib
 + dinput.lib
 + dinput8.lib
@@ -359,6 +359,7 @@ representative header files for:
 + dplayx.lib
 + d3d8.lib (for Direct3D 8)
 + d3d9.lib (for Direct3D 9)
++ dxguid.lib (required for DirectX GUIDs, see [here](https://learn.microsoft.com/en-us/windows/win32/prog-dx-with-com#guids))
 
 After installing DirectX 9 (to e.g. `C:\Program Files (x86)\Microsoft DirectX 9.0 SDK (February 2005)\Lib\x86`), update the MVS project library and include directories as follows.
 
@@ -366,9 +367,15 @@ For _additional include directories_:
 
 ![](./MSVC2005/additional_include_dirs.PNG)
 
+Header files are, as usual, declared in CPP files (and if necessary, other header files).
+
 For _additional library directories_:
 
 ![](./MSVC2005/additional_lib_dirs.PNG)
+
+Libraries are not declared in code and are not linked automatically from the above additional library directories. Therefore they must also be declared under the project properties as additional dependencies:
+
+![](./MSVC2005/linker_libs.PNG)
 
 As mentioned, DirectX 9.0c Direct3D assumes immediate mode; retained mode is no longer available.
 
